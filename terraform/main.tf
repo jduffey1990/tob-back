@@ -183,6 +183,16 @@ resource "aws_lambda_event_source_mapping" "tts_trigger" {
   function_name                      = aws_lambda_function.tts_worker.arn
   batch_size                         = 1
   function_response_types            = ["ReportBatchItemFailures"]
+
+  # Backpressure for Fish Audio's 5-concurrent-request cap. This caps the
+  # poller, so excess messages wait in the queue untouched. Do not rely on
+  # the worker's reserved_concurrent_executions for this: a throttled invoke
+  # returns the message to the queue with its receive count bumped, which
+  # walks bursts into the DLQ (maxReceiveCount = 3). Keep reserved concurrency
+  # >= this value. Note this also caps Azure TTS, which shares the worker.
+  scaling_config {
+    maximum_concurrency = 5
+  }
 }
 
 # API Lambda needs permission to send to SQS
