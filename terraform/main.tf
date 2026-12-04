@@ -12,12 +12,12 @@ locals {
     Service     = var.service_name
     Type        = "managed-resource"
   }
-  
+
   # Resource naming following your convention
-  lambda_name      = "${var.service_name}"
-  codebuild_name   = "${var.service_name}"
-  pipeline_name    = "${var.service_name}-pipe"
-  api_name         = "${var.service_name}-api"
+  lambda_name    = var.service_name
+  codebuild_name = var.service_name
+  pipeline_name  = "${var.service_name}-pipe"
+  api_name       = "${var.service_name}-api"
 }
 
 # ============================================
@@ -29,11 +29,11 @@ resource "aws_lambda_function" "main" {
   runtime       = var.lambda_runtime
   handler       = "dist/app.handler"
   role          = aws_iam_role.lambda_execution.arn
-  
+
   # Placeholder code - actual code deployed via CodePipeline
   filename         = "${path.module}/placeholder.zip"
   source_code_hash = filebase64sha256("${path.module}/placeholder.zip")
-  
+
   memory_size = var.lambda_memory
   timeout     = var.lambda_timeout
 
@@ -59,13 +59,13 @@ resource "aws_lambda_function" "main" {
       ENVIRONMENT  = var.environment
       PROJECT      = var.project
       NODE_ENV     = var.node_env
-      
+
       # Database
       DATABASE_URL = var.database_url
-      
+
       # Authentication
-      JWT_SECRET   = var.jwt_secret
-      
+      JWT_SECRET = var.jwt_secret
+
       # AI Services
       OPENAI_API_KEY    = var.openai_api_key
       SPEECHIFY_API_KEY = var.speechify_api_key
@@ -73,14 +73,14 @@ resource "aws_lambda_function" "main" {
       AZURE_TTS_REGION  = var.azure_tts_region
       FISH_API_KEY      = var.fish_api_key
       # CARTESIA_API_KEY  = var.cartesia_api_key  # commented out — may revisit
-      
+
       # Email & App URLs
-      APP_URL      = var.app_url
-      FROM_EMAIL   = var.from_email
-      
+      APP_URL    = var.app_url
+      FROM_EMAIL = var.from_email
+
       # Storage
       S3_AUDIO_BUCKET = var.s3_audio_bucket
-      
+
       # Redis 
       REDIS_URL   = var.redis_url
       REDIS_TOKEN = var.redis_token
@@ -91,7 +91,7 @@ resource "aws_lambda_function" "main" {
       # retry and gave up" signal. tts_generations records that an attempt
       # failed, but a failure followed by a successful retry looks identical in
       # aggregate -- only the DLQ distinguishes permanent loss.
-      TTS_DLQ_URL   = aws_sqs_queue.tts_dead_letter.url
+      TTS_DLQ_URL = aws_sqs_queue.tts_dead_letter.url
 
       # Data Cleanup Security
       CLEANUP_API_KEY = var.cleanup_api_key
@@ -112,7 +112,7 @@ resource "aws_lambda_function" "main" {
       IOS_MIN_SUPPORTED_VERSION = var.ios_min_supported_version
     }
   }
-  
+
   tags = merge(local.common_tags, {
     Type = "lambda"
   })
@@ -123,7 +123,7 @@ resource "aws_lambda_function" "main" {
 
 resource "aws_sqs_queue" "tts_dead_letter" {
   name                      = "${var.service_name}-tts-dlq"
-  message_retention_seconds = 1209600  # 14 days
+  message_retention_seconds = 1209600 # 14 days
 
   tags = merge(local.common_tags, {
     Type = "sqs-dlq"
@@ -131,7 +131,7 @@ resource "aws_sqs_queue" "tts_dead_letter" {
 }
 
 resource "aws_sqs_queue" "tts_generation" {
-  name                       = "${var.service_name}-tts-generation"
+  name = "${var.service_name}-tts-generation"
   # Must exceed the lock TTL (timeout + 30) so a retry never lands while a stale
   # lock is still held -- that burns an attempt on a spurious ConflictError.
   # Ordering: worker timeout <= lock TTL < visibility timeout.
@@ -140,7 +140,7 @@ resource "aws_sqs_queue" "tts_generation" {
 
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.tts_dead_letter.arn
-    maxReceiveCount     = 3  # 3 attempts then DLQ
+    maxReceiveCount     = 3 # 3 attempts then DLQ
   })
 
   tags = merge(local.common_tags, {
@@ -150,10 +150,10 @@ resource "aws_sqs_queue" "tts_generation" {
 
 # Worker Lambda - same code, different config
 resource "aws_lambda_function" "tts_worker" {
-  function_name = "${var.service_name}-tts-worker"
-  runtime       = var.lambda_runtime
-  handler       = "dist/app.handler"
-  role          = aws_iam_role.lambda_execution.arn
+  function_name                  = "${var.service_name}-tts-worker"
+  runtime                        = var.lambda_runtime
+  handler                        = "dist/app.handler"
+  role                           = aws_iam_role.lambda_execution.arn
   reserved_concurrent_executions = 20
 
 
@@ -179,10 +179,10 @@ resource "aws_lambda_function" "tts_worker" {
 
 # SQS triggers the worker
 resource "aws_lambda_event_source_mapping" "tts_trigger" {
-  event_source_arn                   = aws_sqs_queue.tts_generation.arn
-  function_name                      = aws_lambda_function.tts_worker.arn
-  batch_size                         = 1
-  function_response_types            = ["ReportBatchItemFailures"]
+  event_source_arn        = aws_sqs_queue.tts_generation.arn
+  function_name           = aws_lambda_function.tts_worker.arn
+  batch_size              = 1
+  function_response_types = ["ReportBatchItemFailures"]
 
   # Backpressure for Fish Audio's 5-concurrent-request cap. This caps the
   # poller, so excess messages wait in the queue untouched. Do not rely on
@@ -277,11 +277,11 @@ resource "aws_iam_role_policy_attachment" "lambda_ses_attach" {
 resource "aws_apigatewayv2_api" "main" {
   name          = local.api_name
   protocol_type = "HTTP"
-  
+
   cors_configuration {
-    allow_origins     = ["*"]
-    allow_methods     = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
-    allow_headers     = [
+    allow_origins = ["*"]
+    allow_methods = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
+    allow_headers = [
       "authorization",
       "content-type",
       "x-csrftoken",
@@ -292,7 +292,7 @@ resource "aws_apigatewayv2_api" "main" {
     allow_credentials = false
     max_age           = 300
   }
-  
+
   tags = merge(local.common_tags, {
     Type = "api-gateway"
   })
@@ -303,7 +303,7 @@ resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.main.id
   name        = "$default"
   auto_deploy = true
-  
+
   access_log_settings {
     destination_arn = aws_cloudwatch_log_group.api_gateway.arn
     format = jsonencode({
@@ -328,7 +328,7 @@ resource "aws_apigatewayv2_stage" "default" {
     throttling_burst_limit = 30 # Bucket size: requests admitted at once
     throttling_rate_limit  = 10 # Tokens refilled per second (sustained rps)
   }
-  
+
   tags = local.common_tags
 }
 
@@ -336,7 +336,7 @@ resource "aws_apigatewayv2_stage" "default" {
 resource "aws_cloudwatch_log_group" "api_gateway" {
   name              = "/aws/apigateway/${local.api_name}"
   retention_in_days = 7
-  
+
   tags = local.common_tags
 }
 
@@ -344,9 +344,9 @@ resource "aws_cloudwatch_log_group" "api_gateway" {
 resource "aws_apigatewayv2_integration" "lambda" {
   api_id           = aws_apigatewayv2_api.main.id
   integration_type = "AWS_PROXY"
-  
-  integration_uri    = aws_lambda_function.main.invoke_arn
-  integration_method = "POST"
+
+  integration_uri        = aws_lambda_function.main.invoke_arn
+  integration_method     = "POST"
   payload_format_version = "2.0"
 }
 
@@ -374,27 +374,27 @@ resource "aws_codebuild_project" "main" {
   name          = local.codebuild_name
   service_role  = aws_iam_role.codebuild.arn
   build_timeout = 10
-  
+
   artifacts {
     type = "CODEPIPELINE"
   }
-  
+
   environment {
     compute_type                = "BUILD_GENERAL1_SMALL"
     image                       = "aws/codebuild/standard:7.0"
     type                        = "LINUX_CONTAINER"
     image_pull_credentials_type = "CODEBUILD"
-    
+
     environment_variable {
       name  = "LAMBDA_FUNCTION_NAME"
       value = aws_lambda_function.main.function_name
     }
-    
+
     environment_variable {
       name  = "SERVICE_NAME"
       value = var.service_name
     }
-    
+
     environment_variable {
       name  = "AWS_DEFAULT_REGION"
       value = var.aws_region
@@ -405,18 +405,18 @@ resource "aws_codebuild_project" "main" {
       value = var.database_url
     }
   }
-  
+
   source {
     type      = "CODEPIPELINE"
     buildspec = "buildspec.yml"
   }
-  
+
   logs_config {
     cloudwatch_logs {
       group_name = "/aws/codebuild/${local.codebuild_name}"
     }
   }
-  
+
   tags = merge(local.common_tags, {
     Type = "codebuild"
   })
@@ -428,7 +428,7 @@ resource "aws_codebuild_project" "main" {
 
 resource "aws_s3_bucket" "pipeline_artifacts" {
   bucket = "${var.project}-${var.service_name}-pipeline-artifacts"
-  
+
   tags = merge(local.common_tags, {
     Type = "s3-bucket"
   })
@@ -436,7 +436,7 @@ resource "aws_s3_bucket" "pipeline_artifacts" {
 
 resource "aws_s3_bucket_versioning" "pipeline_artifacts" {
   bucket = aws_s3_bucket.pipeline_artifacts.id
-  
+
   versioning_configuration {
     status = "Enabled"
   }
@@ -444,7 +444,7 @@ resource "aws_s3_bucket_versioning" "pipeline_artifacts" {
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "pipeline_artifacts" {
   bucket = aws_s3_bucket.pipeline_artifacts.id
-  
+
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
@@ -455,7 +455,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "pipeline_artifact
 # Block public access
 resource "aws_s3_bucket_public_access_block" "pipeline_artifacts" {
   bucket = aws_s3_bucket.pipeline_artifacts.id
-  
+
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -491,15 +491,15 @@ resource "aws_codestarconnections_connection" "github" {
 resource "aws_codepipeline" "main" {
   name     = local.pipeline_name
   role_arn = aws_iam_role.codepipeline.arn
-  
+
   artifact_store {
     type     = "S3"
     location = aws_s3_bucket.pipeline_artifacts.bucket
   }
-  
+
   stage {
     name = "Source"
-    
+
     action {
       name             = "Source"
       category         = "Source"
@@ -517,10 +517,10 @@ resource "aws_codepipeline" "main" {
       }
     }
   }
-  
+
   stage {
     name = "Build"
-    
+
     action {
       name             = "Build"
       category         = "Build"
@@ -529,13 +529,13 @@ resource "aws_codepipeline" "main" {
       version          = "1"
       input_artifacts  = ["source_output"]
       output_artifacts = ["build_output"]
-      
+
       configuration = {
         ProjectName = aws_codebuild_project.main.name
       }
     }
   }
-  
+
   tags = merge(local.common_tags, {
     Type = "codepipeline"
   })
@@ -549,8 +549,8 @@ resource "aws_codepipeline" "main" {
 resource "aws_cloudwatch_event_rule" "data_cleanup_schedule" {
   name                = "${var.service_name}-data-cleanup-daily"
   description         = "Delete soft-deleted users older than 30 days"
-  schedule_expression = "cron(0 3 * * ? *)"  # 3 AM UTC daily
-  
+  schedule_expression = "cron(0 3 * * ? *)" # 3 AM UTC daily
+
   tags = merge(local.common_tags, {
     Type = "eventbridge-rule"
   })
@@ -561,7 +561,7 @@ resource "aws_cloudwatch_event_target" "cleanup_lambda" {
   rule      = aws_cloudwatch_event_rule.data_cleanup_schedule.name
   target_id = "CleanupLambdaTarget"
   arn       = aws_lambda_function.main.arn
-  
+
   # Pass event data to Lambda
   input = jsonencode({
     action = "cleanup_deleted_data"
@@ -587,7 +587,7 @@ resource "aws_cloudwatch_event_rule" "warmup_schedule" {
   name                = "${var.service_name}-warmup"
   description         = "Ping Lambda every 5 minutes to prevent cold starts"
   schedule_expression = "rate(5 minutes)"
-  
+
   tags = merge(local.common_tags, {
     Type = "eventbridge-rule"
   })
@@ -597,7 +597,7 @@ resource "aws_cloudwatch_event_target" "warmup_lambda" {
   rule      = aws_cloudwatch_event_rule.warmup_schedule.name
   target_id = "WarmupLambdaTarget"
   arn       = aws_lambda_function.main.arn
-  
+
   input = jsonencode({
     action = "warmup"
   })
@@ -619,8 +619,8 @@ resource "aws_lambda_permission" "allow_eventbridge_warmup" {
 resource "aws_cloudwatch_event_rule" "daily_stats_schedule" {
   name                = "${var.service_name}-daily-stats"
   description         = "Send daily stats digest email"
-  schedule_expression = "cron(0 13 * * ? *)"  # 1 PM UTC = ~7 AM MT
-  
+  schedule_expression = "cron(0 13 * * ? *)" # 1 PM UTC = ~7 AM MT
+
   tags = merge(local.common_tags, {
     Type = "eventbridge-rule"
   })
@@ -630,7 +630,7 @@ resource "aws_cloudwatch_event_target" "stats_lambda" {
   rule      = aws_cloudwatch_event_rule.daily_stats_schedule.name
   target_id = "DailyStatsLambdaTarget"
   arn       = aws_lambda_function.main.arn
-  
+
   input = jsonencode({
     action = "send_daily_stats"
   })
